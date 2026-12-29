@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { useForm } from 'react-hook-form'
 import { z } from 'zod'
 import { zodResolver } from '@hookform/resolvers/zod'
@@ -10,7 +11,7 @@ import { Badge, Card } from '@/components/ui/card'
 import { Dialog } from '@/components/ui/dialog'
 import { Input, Label, Select } from '@/components/ui/input'
 import { useAppStore } from '@/store/useAppStore'
-import { expiryStatus, formatCurrency, stockStatus } from '@/lib/utils'
+import { addDays, expiryStatus, formatCurrency, stockStatus, todayISO } from '@/lib/utils'
 
 const schema = z.object({
   name: z.string().min(2),
@@ -32,12 +33,52 @@ const schema = z.object({
   prescriptionRequired: z.boolean().optional(),
 })
 
+const FIELD_LABELS = {
+  name: 'Medicine name',
+  genericName: 'Generic name',
+  brand: 'Brand',
+  sku: 'SKU',
+  barcode: 'Barcode',
+  manufacturer: 'Manufacturer',
+  strength: 'Strength',
+  dosageForm: 'Dosage form',
+  batchNumber: 'Batch number',
+  purchasePrice: 'Purchase price',
+  sellingPrice: 'Selling price',
+  quantity: 'Opening quantity',
+  minStock: 'Minimum stock',
+}
+
+function blankMedicine(categories) {
+  const stamp = Date.now().toString().slice(-6)
+  return {
+    name: '',
+    genericName: '',
+    brand: '',
+    sku: `SKU-${stamp}`,
+    barcode: `8964${stamp}`,
+    category: categories[0]?.name || '',
+    manufacturer: '',
+    strength: '',
+    dosageForm: 'Tablet',
+    purchasePrice: 100,
+    sellingPrice: 160,
+    quantity: 0,
+    minStock: 12,
+    batchNumber: `BTH-${stamp}`,
+    manufacturingDate: todayISO(),
+    expiryDate: addDays(todayISO(), 365),
+    prescriptionRequired: false,
+  }
+}
+
 export default function MedicinesPage() {
   const medicines = useAppStore((s) => s.medicines)
   const categories = useAppStore((s) => s.categories)
   const saveMedicine = useAppStore((s) => s.saveMedicine)
   const archiveMedicine = useAppStore((s) => s.archiveMedicine)
   const showToast = useAppStore((s) => s.showToast)
+  const [params, setParams] = useSearchParams()
   const [query, setQuery] = useState('')
   const [category, setCategory] = useState('All')
   const [stock, setStock] = useState('All')
@@ -59,50 +100,40 @@ export default function MedicinesPage() {
 
   const pageSize = 8
   const pages = Math.max(1, Math.ceil(filtered.length / pageSize))
-  const rows = filtered.slice((page - 1) * pageSize, page * pageSize)
 
   const openForm = (medicine = null) => {
     setEditing(medicine)
-    form.reset(
-      medicine || {
-        name: '',
-        genericName: '',
-        brand: '',
-        sku: '',
-        barcode: '',
-        category: categories[0]?.name || '',
-        manufacturer: '',
-        strength: '',
-        dosageForm: 'Tablet',
-        purchasePrice: 100,
-        sellingPrice: 160,
-        quantity: 20,
-        minStock: 12,
-        batchNumber: '',
-        manufacturingDate: '2026-01-01',
-        expiryDate: '2027-12-01',
-        prescriptionRequired: false,
-      },
-    )
+    form.reset(medicine || blankMedicine(categories))
     setOpen(true)
   }
+
+  useEffect(() => {
+    if (params.get('new') !== '1') return
+    setEditing(null)
+    form.reset(blankMedicine(categories))
+    setOpen(true)
+    setParams({}, { replace: true })
+  }, [params, categories, form, setParams])
+
+  const safePage = Math.min(page, pages)
+  const pagedRows = filtered.slice((safePage - 1) * pageSize, safePage * pageSize)
 
   return (
     <div>
       <PageHeader
         eyebrow="Pharmacy"
         title="Medicines"
-        description="Search, filter, sort and manage the clinic formulary."
+        description="Search by name, SKU or barcode. New medicines get SKU, barcode and batch defaults automatically."
         actions={<Button onClick={() => openForm()}>Add medicine</Button>}
       />
       <Card className="p-4">
         <div className="mb-4 grid gap-3 md:grid-cols-4">
           <Input placeholder="Search name, SKU or barcode" value={query} onChange={(e) => { setQuery(e.target.value); setPage(1) }} />
-          <Select value={category} onChange={(e) => setCategory(e.target.value)}>
+          <Select value={category} onChange={(e) => { setCategory(e.target.value); setPage(1) }}>
             <option>All</option>
             {categories.map((c) => <option key={c.id}>{c.name}</option>)}
           </Select>
-          <Select value={stock} onChange={(e) => setStock(e.target.value)}>
+          <Select value={stock} onChange={(e) => { setStock(e.target.value); setPage(1) }}>
             <option>All</option>
             <option>In Stock</option>
             <option>Low Stock</option>
@@ -117,7 +148,7 @@ export default function MedicinesPage() {
             <option value="expiryDate">Sort by expiry</option>
           </Select>
         </div>
-        {rows.length === 0 ? <EmptyState /> : (
+        {pagedRows.length === 0 ? <EmptyState /> : (
           <div className="overflow-x-auto">
             <table className="w-full min-w-[900px] text-left text-sm">
               <thead className="text-xs uppercase text-[#75847C]">
@@ -126,7 +157,7 @@ export default function MedicinesPage() {
                 </tr>
               </thead>
               <tbody>
-                {rows.map((m) => (
+                {pagedRows.map((m) => (
                   <tr key={m.id} className="border-t border-[#eef3f0]">
                     <td className="px-3 py-3">
                       <p className="font-medium">{m.name}</p>
@@ -153,10 +184,10 @@ export default function MedicinesPage() {
           </div>
         )}
         <div className="mt-4 flex items-center justify-between text-sm">
-          <span>Page {page} of {pages}</span>
+          <span>Page {safePage} of {pages}</span>
           <div className="flex gap-2">
-            <Button variant="outline" size="sm" onClick={() => setPage((p) => Math.max(1, p - 1))}>Previous</Button>
-            <Button variant="outline" size="sm" onClick={() => setPage((p) => Math.min(pages, p + 1))}>Next</Button>
+            <Button variant="outline" size="sm" onClick={() => setPage(Math.max(1, safePage - 1))}>Previous</Button>
+            <Button variant="outline" size="sm" onClick={() => setPage(Math.min(pages, safePage + 1))}>Next</Button>
           </div>
         </div>
       </Card>
@@ -165,35 +196,40 @@ export default function MedicinesPage() {
         <form
           className="grid gap-3 sm:grid-cols-2"
           onSubmit={form.handleSubmit((values) => {
-            saveMedicine({ ...editing, ...values })
-            showToast(editing ? 'Medicine updated.' : 'Medicine added.')
+            const saved = saveMedicine({ ...editing, ...values })
+            if (!saved) return
+            if (Number(values.sellingPrice) < Number(values.purchasePrice)) {
+              showToast('Medicine saved. Selling price is below purchase price.')
+            } else {
+              showToast(editing ? 'Medicine updated.' : 'Medicine added.')
+            }
             setOpen(false)
           })}
         >
           {['name', 'genericName', 'brand', 'sku', 'barcode', 'manufacturer', 'strength', 'dosageForm', 'batchNumber'].map((field) => (
             <div key={field}>
-              <Label>{field}</Label>
+              <Label>{FIELD_LABELS[field]}</Label>
               <Input {...form.register(field)} />
             </div>
           ))}
           <div>
-            <Label>category</Label>
+            <Label>Category</Label>
             <Select {...form.register('category')}>
               {categories.map((c) => <option key={c.id}>{c.name}</option>)}
             </Select>
           </div>
           {['purchasePrice', 'sellingPrice', 'quantity', 'minStock'].map((field) => (
             <div key={field}>
-              <Label>{field}</Label>
+              <Label>{FIELD_LABELS[field]}</Label>
               <Input type="number" {...form.register(field)} />
             </div>
           ))}
           <div>
-            <Label>manufacturingDate</Label>
+            <Label>Manufacturing date</Label>
             <Input type="date" {...form.register('manufacturingDate')} />
           </div>
           <div>
-            <Label>expiryDate</Label>
+            <Label>Expiry date</Label>
             <Input type="date" {...form.register('expiryDate')} />
           </div>
           <label className="flex items-center gap-2 text-sm sm:col-span-2">

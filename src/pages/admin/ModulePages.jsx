@@ -12,7 +12,7 @@ import { Badge, Card } from '@/components/ui/card'
 import { Dialog } from '@/components/ui/dialog'
 import { Input, Label, Select, Textarea } from '@/components/ui/input'
 import { useAppStore } from '@/store/useAppStore'
-import { downloadCSV, expiryStatus, formatCurrency, formatDate, stockStatus, todayISO } from '@/lib/utils'
+import { addDays, downloadCSV, expiryStatus, formatCurrency, formatDate, stockStatus, todayISO } from '@/lib/utils'
 
 function useSearch(list, keys) {
   const [query, setQuery] = useState('')
@@ -57,20 +57,21 @@ export function CategoriesPage() {
         <div className="space-y-3">
           <Input placeholder="Name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
           <Textarea placeholder="Description" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} />
-          <Button className="w-full" onClick={() => { if (!form.name) { showToast('Category name is required.', 'error'); return } saveCategory(form); showToast('Category saved.'); setOpen(false) }}>Save</Button>
+          <Button className="w-full" onClick={() => { if (!saveCategory(form)) return; showToast('Category saved.'); setOpen(false) }}>Save</Button>
         </div>
       </Dialog>
-      <ConfirmDialog open={Boolean(pendingDelete)} title="Delete category" message={`Remove ${pendingDelete?.name} from the demo formulary?`} danger confirmLabel="Delete" onClose={() => setPendingDelete(null)} onConfirm={() => { deleteCategory(pendingDelete.id); showToast('Category deleted.'); setPendingDelete(null) }} />
+      <ConfirmDialog open={Boolean(pendingDelete)} title="Delete category" message={`Remove ${pendingDelete?.name} from the demo formulary?`} danger confirmLabel="Delete" onClose={() => setPendingDelete(null)} onConfirm={() => { if (deleteCategory(pendingDelete.id)) showToast('Category deleted.'); setPendingDelete(null) }} />
     </div>
   )
 }
 
 export function InventoryPage() {
   const medicines = useAppStore((s) => s.medicines).filter((m) => !m.archived)
+  const allMedicines = useAppStore((s) => s.medicines)
   const movements = useAppStore((s) => s.stockMovements)
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState('All')
-  const rows = medicines.filter((m) => m.name.toLowerCase().includes(query.toLowerCase()) && (filter === 'All' || stockStatus(m) === filter || expiryStatus(m) === filter))
+  const rows = medicines.filter((m) => `${m.name} ${m.sku} ${m.batchNumber}`.toLowerCase().includes(query.toLowerCase()) && (filter === 'All' || stockStatus(m) === filter || expiryStatus(m) === filter))
   return (
     <div>
       <PageHeader eyebrow="Pharmacy" title="Inventory" description="Live stock, expiry and movement from the shared demo state." />
@@ -87,7 +88,7 @@ export function InventoryPage() {
             {['All', 'In Stock', 'Low Stock', 'Out of Stock', 'Expiring Soon', 'Expired'].map((f) => <option key={f}>{f}</option>)}
           </Select>
         </div>
-        {rows.map((m) => (
+        {rows.length === 0 ? <EmptyState title="No inventory matches" /> : rows.map((m) => (
           <div key={m.id} className="flex justify-between border-b border-[#eef3f0] py-2 text-sm">
             <span>{m.name} · Batch {m.batchNumber}</span>
             <Badge tone={stockStatus(m) === 'In Stock' ? 'default' : 'warning'}>{stockStatus(m)} · {m.quantity}</Badge>
@@ -96,14 +97,15 @@ export function InventoryPage() {
       </Card>
       <Card className="mt-4 p-4">
         <h2 className="mb-3 font-semibold">Stock movement history</h2>
-        {movements.length === 0 ? <EmptyState title="No movements yet" /> : movements.map((m) => <p key={m.id} className="border-b border-[#eef3f0] py-2 text-sm">{m.date} · {m.type} · {m.qty} · {m.note}</p>)}
+        {movements.length === 0 ? <EmptyState title="No movements yet" /> : movements.slice(0, 40).map((m) => <p key={m.id} className="border-b border-[#eef3f0] py-2 text-sm">{m.date} · {allMedicines.find((med) => med.id === m.medicineId)?.name || m.medicineId} · {m.type} · {m.qty} · {m.note}</p>)}
       </Card>
     </div>
   )
 }
 
 export function StockAdjustmentsPage() {
-  const medicines = useAppStore((s) => s.medicines).filter((m) => !m.archived)
+  const allMedicines = useAppStore((s) => s.medicines)
+  const medicines = allMedicines.filter((m) => !m.archived)
   const stockMovements = useAppStore((s) => s.stockMovements)
   const movements = stockMovements.filter((m) => m.type === 'Adjustment')
   const adjustStock = useAppStore((s) => s.adjustStock)
@@ -116,13 +118,14 @@ export function StockAdjustmentsPage() {
       <PageHeader eyebrow="Pharmacy" title="Stock Adjustments" description="Increase or decrease quantity and write a movement record." />
       <Card className="mb-4 max-w-xl space-y-3 p-5">
         <Select value={medicineId} onChange={(e) => setMedicineId(e.target.value)}>{medicines.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}</Select>
+        <p className="text-sm text-[#75847C]">Current stock: {medicines.find((m) => m.id === medicineId)?.quantity ?? 0}. Use a negative number to reduce stock.</p>
         <Input type="number" value={qty} onChange={(e) => setQty(e.target.value)} />
         <Input value={note} onChange={(e) => setNote(e.target.value)} />
-        <Button onClick={() => { if (!note) { showToast('Add a note for this adjustment.', 'error'); return } adjustStock(medicineId, Number(qty), note); showToast('Stock adjusted.') }}>Apply adjustment</Button>
+        <Button onClick={() => { if (!note) { showToast('Add a note for this adjustment.', 'error'); return } if (adjustStock(medicineId, Number(qty), note)) showToast('Stock adjusted.') }}>Apply adjustment</Button>
       </Card>
       <Card className="p-4">
         <h2 className="mb-3 font-semibold">Adjustment history</h2>
-        {movements.map((m) => <p key={m.id} className="py-2 text-sm">{m.date} · {m.qty} · {m.note}</p>)}
+        {movements.length === 0 ? <EmptyState title="No adjustments yet" /> : movements.map((m) => <p key={m.id} className="py-2 text-sm">{m.date} · {allMedicines.find((med) => med.id === m.medicineId)?.name || m.medicineId} · {m.qty} · {m.note}</p>)}
       </Card>
     </div>
   )
@@ -175,22 +178,24 @@ export function PurchasesPage() {
   const [open, setOpen] = useState(false)
   const [invoice, setInvoice] = useState(null)
   const [supplierId, setSupplierId] = useState(suppliers[0]?.id)
-  const [medicineId, setMedicineId] = useState(medicines[0]?.id)
+  const [medicineId, setMedicineId] = useState(medicines.find((m) => !m.archived)?.id)
   const [qty, setQty] = useState(20)
+  const [cost, setCost] = useState(medicines.find((m) => !m.archived)?.purchasePrice || 0)
   const [discount, setDiscount] = useState(0)
   const [items, setItems] = useState([])
-  const rows = purchases.filter((p) => `${p.poNumber} ${p.status}`.toLowerCase().includes(query.toLowerCase()))
+  const rows = purchases.filter((p) => `${p.poNumber} ${p.status} ${suppliers.find((s) => s.id === p.supplierId)?.name || ''}`.toLowerCase().includes(query.toLowerCase()))
   const subtotal = items.reduce((s, i) => s + i.cost * i.qty, 0)
-  const tax = Math.round(subtotal * (settings.taxRate / 100))
-  const total = Math.max(0, subtotal - Number(discount || 0) + tax)
+  const discountValue = Math.max(0, Number(discount || 0))
+  const tax = Math.round(Math.max(0, subtotal - discountValue) * (settings.taxRate / 100))
+  const total = Math.max(0, subtotal - discountValue + tax)
 
   const addItem = () => {
     const med = medicines.find((m) => m.id === medicineId)
-    if (!med || Number(qty) <= 0) {
-      showToast('Select a medicine and quantity.', 'error')
+    if (!med || Number(qty) <= 0 || Number(cost) < 0) {
+      showToast('Select a medicine, quantity and purchase cost.', 'error')
       return
     }
-    setItems((prev) => [...prev.filter((i) => i.medicineId !== med.id), { medicineId: med.id, name: med.name, qty: Number(qty), cost: med.purchasePrice }])
+    setItems((prev) => [...prev.filter((i) => i.medicineId !== med.id), { medicineId: med.id, name: med.name, qty: Number(qty), cost: Number(cost) }])
   }
 
   return (
@@ -203,7 +208,7 @@ export function PurchasesPage() {
             <span>{p.poNumber} · {suppliers.find((s) => s.id === p.supplierId)?.name} · {formatCurrency(p.total)} · {p.status}</span>
             <div className="flex gap-2">
               <Button size="sm" variant="outline" onClick={() => setInvoice(p)}>Invoice</Button>
-              {p.status !== 'Received' && <Button size="sm" onClick={() => { receivePurchase(p.id); showToast('Stock received.') }}>Receive stock</Button>}
+              {p.status !== 'Received' && <Button size="sm" onClick={() => { if (receivePurchase(p.id)) showToast('Stock received.') }}>Receive stock</Button>}
             </div>
           </div>
         ))}
@@ -211,9 +216,14 @@ export function PurchasesPage() {
       <Dialog open={open} title="New purchase order" onClose={() => setOpen(false)} wide>
         <div className="space-y-3">
           <Select value={supplierId} onChange={(e) => setSupplierId(e.target.value)}>{suppliers.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</Select>
-          <div className="grid gap-2 md:grid-cols-[1fr_120px_auto]">
-            <Select value={medicineId} onChange={(e) => setMedicineId(e.target.value)}>{medicines.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}</Select>
-            <Input type="number" value={qty} onChange={(e) => setQty(e.target.value)} />
+          <div className="grid gap-2 md:grid-cols-[1fr_100px_120px_auto]">
+            <Select value={medicineId} onChange={(e) => {
+              const nextId = e.target.value
+              setMedicineId(nextId)
+              setCost(medicines.find((m) => m.id === nextId)?.purchasePrice || 0)
+            }}>{medicines.filter((m) => !m.archived).map((m) => <option key={m.id} value={m.id}>{m.name} · stock {m.quantity}</option>)}</Select>
+            <Input type="number" value={qty} onChange={(e) => setQty(e.target.value)} placeholder="Qty" />
+            <Input type="number" value={cost} onChange={(e) => setCost(e.target.value)} placeholder="Cost" />
             <Button variant="outline" onClick={addItem}>Add item</Button>
           </div>
           {items.map((i) => <p key={i.medicineId} className="text-sm">{i.name} × {i.qty} · {formatCurrency(i.cost * i.qty)}</p>)}
@@ -221,7 +231,8 @@ export function PurchasesPage() {
           <p className="text-sm">Subtotal {formatCurrency(subtotal)} · Tax {formatCurrency(tax)} · Total {formatCurrency(total)}</p>
           <Button className="w-full" onClick={() => {
             if (!items.length) { showToast('Add at least one medicine.', 'error'); return }
-            savePurchase({ supplierId, items, subtotal, discount: Number(discount), tax, total, status: 'Ordered', date: todayISO() })
+            if (discountValue > subtotal) { showToast('Discount cannot be greater than the subtotal.', 'error'); return }
+            if (!savePurchase({ supplierId, items, subtotal, discount: discountValue, tax, total, status: 'Ordered', date: todayISO() })) return
             showToast('Purchase order created.')
             setOpen(false)
           }}>Save order</Button>
@@ -244,9 +255,13 @@ export function PurchasesPage() {
 export function SalesHistoryPage() {
   const sales = useAppStore((s) => s.sales)
   const patients = useAppStore((s) => s.patients)
-  const { query, setQuery, filtered } = useSearch(sales, ['invoiceNo', 'paymentMethod', 'status', 'date'])
+  const [query, setQuery] = useState('')
   const [method, setMethod] = useState('All')
-  const rows = filtered.filter((s) => method === 'All' || s.paymentMethod === method)
+  const rows = sales.filter((s) => {
+    const patient = patients.find((p) => p.id === s.patientId)?.fullName || 'Walk-in customer'
+    const haystack = `${s.invoiceNo} ${s.paymentMethod} ${s.status} ${s.date} ${patient}`.toLowerCase()
+    return haystack.includes(query.toLowerCase()) && (method === 'All' || s.paymentMethod === method)
+  })
   return (
     <div>
       <PageHeader eyebrow="Pharmacy" title="Sales History" actions={<Button variant="outline" onClick={() => downloadCSV('sales.csv', sales.map(({ items: _items, ...rest }) => rest))}>Export CSV</Button>} />
@@ -255,7 +270,7 @@ export function SalesHistoryPage() {
           <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search invoices" />
           <Select value={method} onChange={(e) => setMethod(e.target.value)}><option>All</option><option>Cash</option><option>Card</option><option>Digital</option><option>Split</option></Select>
         </div>
-        {rows.map((s) => <p key={s.id} className="border-b border-[#eef3f0] py-2 text-sm">{s.invoiceNo} · {patients.find((p) => p.id === s.patientId)?.fullName} · {s.date} · {s.paymentMethod} · {formatCurrency(s.total)}</p>)}
+        {rows.length === 0 ? <EmptyState title="No sales match" /> : rows.map((s) => <p key={s.id} className="border-b border-[#eef3f0] py-2 text-sm">{s.invoiceNo} · {patients.find((p) => p.id === s.patientId)?.fullName || 'Walk-in customer'} · {s.date} · {s.paymentMethod} · {s.status} · {formatCurrency(s.total)}</p>)}
       </Card>
     </div>
   )
@@ -266,20 +281,25 @@ export function ReturnsPage() {
   const sales = useAppStore((s) => s.sales)
   const saveReturn = useAppStore((s) => s.saveReturn)
   const showToast = useAppStore((s) => s.showToast)
-  const [saleId, setSaleId] = useState(sales[0]?.id)
+  const returnedIds = new Set(returns.map((r) => r.saleId))
+  const returnable = sales.filter((s) => s.status !== 'Returned' && !returnedIds.has(s.id))
+  const [saleId, setSaleId] = useState('')
+  const selectedSaleId = returnable.some((s) => s.id === saleId) ? saleId : returnable[0]?.id || ''
   const [reason, setReason] = useState('Customer returned unopened pack')
   const [query, setQuery] = useState('')
   return (
     <div>
       <PageHeader eyebrow="Pharmacy" title="Returns" description="Processing a return restores demo inventory quantities." />
       <Card className="mb-4 max-w-xl space-y-3 p-5">
-        <Select value={saleId} onChange={(e) => setSaleId(e.target.value)}>{sales.map((s) => <option key={s.id} value={s.id}>{s.invoiceNo}</option>)}</Select>
+        {returnable.length === 0 ? <EmptyState title="No invoices available to return" /> : (
+          <Select value={selectedSaleId} onChange={(e) => setSaleId(e.target.value)}>{returnable.map((s) => <option key={s.id} value={s.id}>{s.invoiceNo} · {formatCurrency(s.total)}</option>)}</Select>
+        )}
         <Input value={reason} onChange={(e) => setReason(e.target.value)} />
-        <Button onClick={() => { if (!reason) { showToast('Add a return reason.', 'error'); return } saveReturn({ saleId, reason, amount: sales.find((s) => s.id === saleId)?.total || 0 }); showToast('Return processed in demo state.') }}>Process return</Button>
+        <Button disabled={!selectedSaleId} onClick={() => { if (!reason) { showToast('Add a return reason.', 'error'); return } if (saveReturn({ saleId: selectedSaleId, reason, amount: sales.find((s) => s.id === selectedSaleId)?.total || 0 })) showToast('Return processed. Stock is restored only for sales that deducted inventory.') }}>Process return</Button>
       </Card>
       <Card className="p-4">
         <Input className="mb-3" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search returns" />
-        {returns.filter((r) => `${r.saleId} ${r.reason}`.toLowerCase().includes(query.toLowerCase())).map((r) => <p key={r.id} className="py-2 text-sm">{r.saleId} · {r.reason} · {formatCurrency(r.amount)}</p>)}
+        {returns.filter((r) => `${r.saleId} ${r.invoiceNo || ''} ${r.reason}`.toLowerCase().includes(query.toLowerCase())).map((r) => <p key={r.id} className="py-2 text-sm">{r.invoiceNo || r.saleId} · {r.reason} · {formatCurrency(r.amount)}</p>)}
       </Card>
     </div>
   )
@@ -308,8 +328,8 @@ export function PrescriptionsPage() {
           <div key={rx.id} className="flex items-center justify-between border-b border-[#eef3f0] py-3 text-sm">
             <button type="button" className="text-left" onClick={() => setSelected(rx)}>{rx.id} · {patients.find((p) => p.id === rx.patientId)?.fullName} · {rx.status}</button>
             <div className="flex gap-2">
-              <Button size="sm" onClick={() => { savePrescription({ ...rx, status: 'Approved' }); showToast('Prescription approved.') }}>Approve</Button>
-              <Button size="sm" variant="danger" onClick={() => { savePrescription({ ...rx, status: 'Rejected' }); showToast('Prescription rejected.') }}>Reject</Button>
+              <Button size="sm" onClick={() => { savePrescription({ ...rx, status: 'Approved' }); showToast('Prescription approved.') }} disabled={rx.status === 'Approved' || rx.status === 'Dispensed'}>Approve</Button>
+              <Button size="sm" variant="danger" disabled={rx.status === 'Rejected' || rx.status === 'Dispensed'} onClick={() => { savePrescription({ ...rx, status: 'Rejected' }); showToast('Prescription rejected.') }}>Reject</Button>
             </div>
           </div>
         ))}
@@ -325,7 +345,7 @@ export function PrescriptionsPage() {
         </div>
       </Dialog>
       <Dialog open={Boolean(selected)} title="Prescription details" onClose={() => setSelected(null)}>
-        {selected && <div className="space-y-2 text-sm"><p>{selected.doctor}</p><p>{selected.medicines.join(', ')}</p><p>{selected.notes}</p><p>File: {selected.fileName}</p><p>Status: {selected.status}</p><Button onClick={() => { savePrescription({ ...selected, status: 'Dispensed' }); showToast('Marked as dispensed.'); setSelected(null) }}>Dispense</Button></div>}
+        {selected && <div className="space-y-2 text-sm"><p>{selected.doctor}</p><p>{selected.medicines.join(', ')}</p><p>{selected.notes}</p><p>File: {selected.fileName}</p><p>Status: {selected.status}</p><Button disabled={selected.status !== 'Approved'} onClick={() => { savePrescription({ ...selected, status: 'Dispensed' }); showToast('Marked as dispensed.'); setSelected(null) }}>Dispense</Button></div>}
       </Dialog>
     </div>
   )
@@ -507,9 +527,7 @@ export function CalendarPage() {
   const [practitionerId, setPractitionerId] = useState('All')
   const [selected, setSelected] = useState(null)
   const days = Array.from({ length: view === 'Daily' ? 1 : view === 'Weekly' ? 7 : 28 }, (_, i) => {
-    const d = new Date()
-    d.setDate(d.getDate() + i + offset - (view === 'Monthly' ? 7 : 0))
-    return d.toISOString().slice(0, 10)
+    return addDays(todayISO(), i + offset - (view === 'Monthly' ? 7 : 0))
   })
   const visible = appointments.filter((a) => practitionerId === 'All' || a.practitionerId === practitionerId)
   return (
