@@ -200,7 +200,8 @@ export function createSeedData() {
       total: med.sellingPrice * qty - (i % 4 === 0 ? 100 : 0) + Math.round(med.sellingPrice * qty * 0.05),
       paymentMethod: ['Cash', 'Card', 'Digital'][i % 3],
       date: addDays(new Date(), -(i % 20)),
-      status: 'Completed',
+      status: i === 2 ? 'Returned' : 'Completed',
+      stockDeducted: false,
     }
   })
 

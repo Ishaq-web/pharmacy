@@ -4,6 +4,7 @@ import { motion } from 'framer-motion'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Input, Select, Textarea } from '@/components/ui/input'
+import { useAuth } from '@/auth/useAuth'
 import { useAppStore } from '@/store/useAppStore'
 import { formatCurrency, todayISO } from '@/lib/utils'
 
@@ -11,6 +12,7 @@ const SLOTS = ['10:00', '11:00', '12:00', '15:00', '16:00']
 
 export function PublicLayout({ children }) {
   const settings = useAppStore((s) => s.settings)
+  const { isAuthenticated } = useAuth()
   return (
     <div className="min-h-screen bg-[#F7FAF8] text-[#172B25]">
       <header className="sticky top-0 z-20 border-b border-[#e4eee8] bg-white/90 backdrop-blur">
@@ -25,8 +27,8 @@ export function PublicLayout({ children }) {
             <Link to="/contact">Contact</Link>
           </nav>
           <div className="flex gap-2">
-            <Link to="/login"><Button variant="outline" size="sm">Login</Button></Link>
-            <Link to="/app"><Button size="sm">Staff demo</Button></Link>
+            <Link to={isAuthenticated ? '/app' : '/login'}><Button variant="outline" size="sm">Login</Button></Link>
+            <Link to={isAuthenticated ? '/app' : '/login'}><Button size="sm">Staff demo</Button></Link>
           </div>
         </div>
         <nav className="flex gap-3 overflow-x-auto px-4 pb-3 text-sm lg:hidden">
@@ -425,6 +427,78 @@ export function ContactPage() {
 }
 
 export function LoginPage() {
+  const { login } = useAuth()
+  const navigate = useNavigate()
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const [error, setError] = useState('')
+  const [loading, setLoading] = useState(false)
+
+  const handleSubmit = async (event) => {
+    event.preventDefault()
+    if (loading) return
+    setError('')
+    if (!email.trim() || !password) {
+      setError('Enter both email and password.')
+      return
+    }
+    setLoading(true)
+    try {
+      const result = await login(email, password)
+      if (!result.ok) {
+        setError(result.error)
+        return
+      }
+      navigate('/app', { replace: true })
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  return (
+    <PublicLayout>
+      <div className="mx-auto max-w-md px-4 py-16">
+        <h1 className="font-display text-4xl">Staff login</h1>
+        <p className="mt-2 text-sm text-[#75847C]">Sign in to open the pharmacy dashboard.</p>
+        <Card className="mt-6 p-5">
+          <form
+            className="space-y-3"
+            onSubmit={handleSubmit}
+            onKeyDown={(event) => {
+              if (event.key !== 'Enter' || loading) return
+              event.preventDefault()
+              event.currentTarget.requestSubmit()
+            }}
+          >
+            <Input
+              type="email"
+              autoComplete="username"
+              placeholder="Email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              disabled={loading}
+            />
+            <Input
+              type="password"
+              autoComplete="current-password"
+              placeholder="Password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              disabled={loading}
+            />
+            {error && <p className="text-sm text-[#DC4444]">{error}</p>}
+            <Button className="w-full" type="submit" disabled={loading}>
+              {loading ? 'Logging in…' : 'Login'}
+            </Button>
+          </form>
+          <Link to="/patient-login" className="mt-3 inline-block text-sm text-[#087F5B]">Patient login</Link>
+        </Card>
+      </div>
+    </PublicLayout>
+  )
+}
+
+export function PatientLoginPage() {
   const loginPatient = useAppStore((s) => s.loginPatient)
   const navigate = useNavigate()
   const [email, setEmail] = useState('ayesha.rahman@mail.demo')
@@ -476,7 +550,7 @@ export function PatientDashboardPage() {
   const prescriptions = useAppStore((s) => s.prescriptions)
   const logoutPatient = useAppStore((s) => s.logoutPatient)
   const navigate = useNavigate()
-  if (!session) return <PublicLayout><div className="p-12">Please login.</div></PublicLayout>
+  if (!session) return <PublicLayout><div className="p-12">Please <Link to="/patient-login" className="text-[#087F5B]">login</Link>.</div></PublicLayout>
   return (
     <PublicLayout>
       <div className="mx-auto max-w-4xl px-4 py-12">

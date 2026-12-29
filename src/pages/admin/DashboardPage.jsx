@@ -8,26 +8,35 @@ import StatCard from '@/components/shared/StatCard'
 import { Card } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { useAppStore } from '@/store/useAppStore'
-import { expiryStatus, formatCurrency, stockStatus, todayISO } from '@/lib/utils'
+import { expiryStatus, formatCurrency, saleCost, stockStatus, todayISO } from '@/lib/utils'
 
 const PIE_COLORS = ['#087F5B', '#D9A86C', '#DC4444', '#75847C']
 
 export default function DashboardPage() {
   const navigate = useNavigate()
-  const { sales, medicines, patients, appointments, prescriptions, expenses } = useAppStore()
+  const sales = useAppStore((s) => s.sales)
+  const medicines = useAppStore((s) => s.medicines)
+  const patients = useAppStore((s) => s.patients)
+  const appointments = useAppStore((s) => s.appointments)
+  const prescriptions = useAppStore((s) => s.prescriptions)
+  const expenses = useAppStore((s) => s.expenses)
+  const returns = useAppStore((s) => s.returns)
   const today = todayISO()
 
   const stats = useMemo(() => {
-    const revenue = sales.reduce((s, x) => s + x.total, 0)
-    const todaySales = sales.filter((s) => s.date === today).reduce((s, x) => s + x.total, 0)
-    const monthSales = sales.filter((s) => s.date.slice(0, 7) === today.slice(0, 7)).reduce((s, x) => s + x.total, 0)
+    const returnedIds = new Set((returns || []).map((r) => r.saleId))
+    const activeSales = sales.filter((s) => s.status !== 'Returned' && !returnedIds.has(s.id))
+    const revenue = activeSales.reduce((s, x) => s + x.total, 0)
+    const todaySales = activeSales.filter((s) => s.date === today).reduce((s, x) => s + x.total, 0)
+    const monthSales = activeSales.filter((s) => s.date.slice(0, 7) === today.slice(0, 7)).reduce((s, x) => s + x.total, 0)
+    const cogs = activeSales.reduce((sum, sale) => sum + saleCost(sale, medicines), 0)
     const expenseTotal = expenses.reduce((s, x) => s + x.amount, 0)
     const clinicPaid = appointments.filter((a) => a.paymentStatus === 'Paid').reduce((s, x) => s + x.price, 0)
     return {
       revenue: revenue + clinicPaid,
       todaySales,
       monthSales,
-      profit: revenue + clinicPaid - expenseTotal,
+      profit: revenue + clinicPaid - cogs - expenseTotal,
       medicines: medicines.filter((m) => !m.archived).length,
       lowStock: medicines.filter((m) => stockStatus(m) === 'Low Stock').length,
       expiring: medicines.filter((m) => expiryStatus(m) === 'Expiring Soon').length,
@@ -37,18 +46,19 @@ export default function DashboardPage() {
       completed: appointments.filter((a) => a.status === 'Completed').length,
       pendingRx: prescriptions.filter((p) => p.status === 'Pending').length,
     }
-  }, [sales, medicines, patients, appointments, prescriptions, expenses, today])
+  }, [sales, medicines, patients, appointments, prescriptions, expenses, returns, today])
 
   const revenueByDay = useMemo(() => {
     const map = {}
-    sales.forEach((sale) => {
+    const returnedIds = new Set((returns || []).map((r) => r.saleId))
+    sales.filter((sale) => sale.status !== 'Returned' && !returnedIds.has(sale.id)).forEach((sale) => {
       map[sale.date] = (map[sale.date] || 0) + sale.total
     })
     return Object.entries(map)
       .sort(([a], [b]) => a.localeCompare(b))
       .slice(-8)
       .map(([date, total]) => ({ date: date.slice(5), total }))
-  }, [sales])
+  }, [sales, returns])
 
   const inventoryChart = [
     { name: 'In stock', value: medicines.filter((m) => stockStatus(m) === 'In Stock').length },
@@ -67,7 +77,7 @@ export default function DashboardPage() {
           <>
             <Button onClick={() => navigate('/app/pos')}>Open POS</Button>
             <Button variant="outline" onClick={() => navigate('/app/appointments')}>Book appointment</Button>
-            <Button variant="secondary" onClick={() => navigate('/app/medicines')}>Add medicine</Button>
+            <Button variant="secondary" onClick={() => navigate('/app/medicines?new=1')}>Add medicine</Button>
             <Button variant="outline" onClick={() => navigate('/app/patients')}>New patient</Button>
           </>
         }
@@ -136,7 +146,7 @@ export default function DashboardPage() {
           <h2 className="mb-4 font-semibold">Sales analytics</h2>
           <div className="h-56">
             <ResponsiveContainer>
-              <BarChart data={sales.slice(0, 8).map((s) => ({ name: s.invoiceNo.slice(-3), total: s.total }))}>
+              <BarChart data={sales.filter((s) => s.status !== 'Returned').slice(0, 8).map((s) => ({ name: s.invoiceNo.slice(-3), total: s.total }))}>
                 <CartesianGrid stroke="#e4eee8" />
                 <XAxis dataKey="name" />
                 <YAxis />
@@ -151,7 +161,7 @@ export default function DashboardPage() {
       <div className="mt-6 grid gap-4 xl:grid-cols-3">
         <Card className="p-5">
           <h2 className="mb-3 font-semibold">Recent transactions</h2>
-          {sales.slice(0, 5).map((sale) => (
+          {sales.filter((sale) => sale.status !== 'Returned').slice(0, 5).map((sale) => (
             <div key={sale.id} className="flex justify-between border-b border-[#eef3f0] py-2 text-sm">
               <span>{sale.invoiceNo}</span>
               <span>{formatCurrency(sale.total)}</span>

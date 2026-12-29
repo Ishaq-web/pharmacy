@@ -1,4 +1,7 @@
+import { useEffect } from 'react'
 import { Navigate, Route, Routes } from 'react-router-dom'
+import { useAppStore } from '@/store/useAppStore'
+import { GuestRoute, ProtectedRoute } from '@/components/auth/ProtectedRoute'
 import AdminLayout from '@/components/layout/AdminLayout'
 import DashboardPage from '@/pages/admin/DashboardPage'
 import MedicinesPage from '@/pages/admin/MedicinesPage'
@@ -44,6 +47,7 @@ import {
   LoginPage,
   MicroneedlingPage,
   PatientDashboardPage,
+  PatientLoginPage,
   ProductDetailsPage,
   RegisterPage,
   ServicesPage,
@@ -51,6 +55,20 @@ import {
 } from '@/pages/public/PublicPages'
 
 export default function App() {
+  const hydrated = useAppStore((s) => s.hydrated)
+  const setHydrated = useAppStore((s) => s.setHydrated)
+
+  useEffect(() => {
+    const finish = () => setHydrated(true)
+    const unsub = useAppStore.persist.onFinishHydration(finish)
+    if (useAppStore.persist.hasHydrated()) finish()
+    return unsub
+  }, [setHydrated])
+
+  if (!hydrated) {
+    return <div className="flex min-h-screen items-center justify-center bg-[#F7FAF8] text-sm text-[#75847C]">Loading saved clinic data…</div>
+  }
+
   return (
     <Routes>
       <Route path="/" element={<HomePage />} />
@@ -62,10 +80,18 @@ export default function App() {
       <Route path="/microneedling" element={<MicroneedlingPage />} />
       <Route path="/booking" element={<BookingPage />} />
       <Route path="/contact" element={<ContactPage />} />
-      <Route path="/login" element={<LoginPage />} />
+      <Route path="/login" element={<GuestRoute><LoginPage /></GuestRoute>} />
+      <Route path="/patient-login" element={<PatientLoginPage />} />
       <Route path="/register" element={<RegisterPage />} />
       <Route path="/patient" element={<PatientDashboardPage />} />
-      <Route path="/app" element={<AdminLayout />}>
+      <Route
+        path="/app"
+        element={
+          <ProtectedRoute>
+            <AdminLayout />
+          </ProtectedRoute>
+        }
+      >
         <Route index element={<DashboardPage />} />
         <Route path="analytics" element={<AnalyticsPage />} />
         <Route path="medicines" element={<MedicinesPage />} />

@@ -1,5 +1,7 @@
 import { cn } from '@/lib/utils'
 
+export { Select } from '@/components/ui/select'
+
 export function Input({ className, ...props }) {
   return (
     <input
@@ -21,20 +23,6 @@ export function Textarea({ className, ...props }) {
       )}
       {...props}
     />
-  )
-}
-
-export function Select({ className, children, ...props }) {
-  return (
-    <select
-      className={cn(
-        'h-10 w-full rounded-xl border border-[#d7e6de] bg-white px-3 text-sm text-[#172B25] outline-none focus:border-[#087F5B] focus:ring-2 focus:ring-[#087F5B]/15',
-        className,
-      )}
-      {...props}
-    >
-      {children}
-    </select>
   )
 }
 

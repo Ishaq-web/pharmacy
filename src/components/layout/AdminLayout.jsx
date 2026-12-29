@@ -1,8 +1,9 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { NavLink, Outlet, useNavigate } from 'react-router-dom'
 import { Bell, Menu, PanelLeftClose, PanelLeftOpen, Search } from 'lucide-react'
 import { motion } from 'framer-motion'
 import { NAV_GROUPS } from '@/lib/nav'
+import { useAuth } from '@/auth/useAuth'
 import { useAppStore } from '@/store/useAppStore'
 import { Button } from '@/components/ui/button'
 import { Select } from '@/components/ui/input'
@@ -23,8 +24,14 @@ export default function AdminLayout() {
   const resetDemo = useAppStore((s) => s.resetDemo)
   const toast = useAppStore((s) => s.toast)
   const clearToast = useAppStore((s) => s.clearToast)
+  const { logout } = useAuth()
   const unread = notifications.filter((n) => !n.read).length
   const navigate = useNavigate()
+
+  const handleLogout = () => {
+    logout()
+    navigate('/login', { replace: true })
+  }
   const [moduleQuery, setModuleQuery] = useState('')
   const visibleGroups = useMemo(() => {
     const allowed = ROLE_NAV[currentRole]
@@ -36,6 +43,12 @@ export default function AdminLayout() {
   const searchHits = NAV_GROUPS.flatMap((g) => g.items).filter((item) =>
     item.label.toLowerCase().includes(moduleQuery.toLowerCase()),
   )
+
+  useEffect(() => {
+    if (!toast) return undefined
+    const timer = setTimeout(() => clearToast(), 3200)
+    return () => clearTimeout(timer)
+  }, [toast, clearToast])
 
   return (
     <div className="min-h-screen bg-[#F7FAF8] text-[#172B25]">
@@ -124,6 +137,7 @@ export default function AdminLayout() {
                 </Button>
                 <Button variant="secondary" onClick={resetDemo}>Reset demo</Button>
                 <Button variant="outline" onClick={() => navigate('/')}>Website</Button>
+                <Button variant="outline" onClick={handleLogout}>Logout</Button>
               </div>
             </div>
             <div className="mt-3 flex gap-2 overflow-x-auto lg:hidden">

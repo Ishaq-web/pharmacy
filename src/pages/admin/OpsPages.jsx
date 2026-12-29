@@ -9,7 +9,7 @@ import { Badge, Card } from '@/components/ui/card'
 import { Dialog } from '@/components/ui/dialog'
 import { Input, Select, Textarea } from '@/components/ui/input'
 import { useAppStore } from '@/store/useAppStore'
-import { addDays, downloadCSV, expiryStatus, formatCurrency, formatDateTime, stockStatus, todayISO } from '@/lib/utils'
+import { addDays, downloadCSV, expiryStatus, formatCurrency, formatDateTime, localDateISO, saleCost, stockStatus, todayISO } from '@/lib/utils'
 
 export function AutomationPage() {
   const rules = useAppStore((s) => s.automationRules)
@@ -18,7 +18,16 @@ export function AutomationPage() {
   const toggleRule = useAppStore((s) => s.toggleRule)
   const runRule = useAppStore((s) => s.runRule)
   const history = useAppStore((s) => s.executionHistory) || []
-  const suggestions = useAppStore((s) => s.purchaseSuggestions) || []
+  const medicines = useAppStore((s) => s.medicines)
+  const suggestions = medicines
+    .filter((m) => !m.archived && m.quantity <= m.minStock)
+    .map((m) => ({
+      id: `sug-${m.id}`,
+      medicineId: m.id,
+      name: m.name,
+      suggestedQty: Math.max(m.minStock * 2 - m.quantity, m.minStock),
+      reason: m.quantity === 0 ? 'Out of stock' : 'Below minimum',
+    }))
   const [open, setOpen] = useState(false)
   const [editing, setEditing] = useState(null)
   const [pendingDelete, setPendingDelete] = useState(null)
@@ -103,7 +112,7 @@ export function WhatsAppPage() {
     <div>
       <PageHeader eyebrow="Automation" title="WhatsApp Notifications" description="Simulated demo notifications only. No WhatsApp API is connected." />
       <div className="mb-4 grid gap-4 md:grid-cols-5">
-        <StatCard label="Messages sent today" value={stats.sent} />
+        <StatCard label="Messages sent today" value={messages.filter((m) => localDateISO(m.createdAt) === today).length} />
         <StatCard label="Delivered" value={stats.delivered} />
         <StatCard label="Read" value={stats.read} />
         <StatCard label="Failed" value={stats.failed} />
@@ -186,7 +195,7 @@ export function AlertsPage() {
       <PageHeader eyebrow="Automation" title="Alert Management" description="Inventory and expiry alerts generated from live demo stock." />
       <Card className="p-4">
         <Input className="mb-4" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search alerts" />
-        {alerts.map((m) => (
+        {alerts.length === 0 ? <EmptyState title="No inventory or expiry alerts" /> : alerts.map((m) => (
           <div key={m.id} className="flex justify-between border-b border-[#eef3f0] py-2 text-sm">
             <span>{m.name}</span>
             <Badge tone="warning">{stockStatus(m)} / {expiryStatus(m)}</Badge>
@@ -232,12 +241,12 @@ export function PaymentsPage() {
     <div>
       <PageHeader eyebrow="Finance" title="Payments" description="Customer receipts, supplier balances, refunds and simulated settlements." />
       <div className="mb-4 grid gap-4 md:grid-cols-3">
-        <StatCard label="Customer payments" value={formatCurrency(sales.reduce((s, x) => s + x.total, 0))} />
+        <StatCard label="Customer payments" value={formatCurrency(sales.filter((s) => s.status !== 'Returned' && !(returns || []).some((r) => r.saleId === s.id)).reduce((s, x) => s + x.total, 0))} />
         <StatCard label="Clinic unpaid" value={appointments.filter((a) => a.paymentStatus !== 'Paid').length} />
         <StatCard label="Refunds" value={formatCurrency(returns.reduce((s, x) => s + x.amount, 0))} />
       </div>
       <div className="grid gap-4 md:grid-cols-2">
-        <Card className="p-4"><h2 className="mb-2 font-semibold">Customer payments</h2>{sales.slice(0, 8).map((s) => <p key={s.id} className="py-1 text-sm">{s.invoiceNo} · {formatCurrency(s.total)}</p>)}</Card>
+        <Card className="p-4"><h2 className="mb-2 font-semibold">Customer payments</h2>{sales.slice(0, 8).map((s) => <p key={s.id} className="py-1 text-sm">{s.invoiceNo} · {s.status} · {formatCurrency(s.total)}</p>)}</Card>
         <Card className="p-4"><h2 className="mb-2 font-semibold">Supplier outstanding</h2>{suppliers.map((s) => <p key={s.id} className="py-1 text-sm">{s.name} · {formatCurrency(s.outstanding)}</p>)}</Card>
       </div>
       <Card className="mt-4 p-4"><h2 className="mb-2 font-semibold">Purchase payments</h2>{purchases.map((p) => <p key={p.id} className="py-1 text-sm">{p.poNumber} · {formatCurrency(p.total)}</p>)}</Card>
@@ -249,36 +258,43 @@ export function FinanceReportsPage() {
   const sales = useAppStore((s) => s.sales)
   const expenses = useAppStore((s) => s.expenses)
   const appointments = useAppStore((s) => s.appointments)
-  const income = sales.reduce((s, x) => s + x.total, 0) + appointments.filter((a) => a.paymentStatus === 'Paid').reduce((s, x) => s + x.price, 0)
-  const expenseTotal = expenses.reduce((s, x) => s + x.amount, 0)
+  const medicines = useAppStore((s) => s.medicines)
+  const returns = useAppStore((s) => s.returns)
   const [range, setRange] = useState('Monthly')
   const today = todayISO()
-  const filteredSales = sales.filter((s) => {
-    if (range === 'Daily') return s.date === today
-    if (range === 'Weekly') return s.date >= addDays(today, -7)
-    if (range === 'Monthly') return s.date.slice(0, 7) === today.slice(0, 7)
-    return s.date.slice(0, 4) === today.slice(0, 4)
-  })
+  const inRange = (date) => {
+    if (range === 'Daily') return date === today
+    if (range === 'Weekly') return date >= addDays(today, -6)
+    if (range === 'Monthly') return date.slice(0, 7) === today.slice(0, 7)
+    return date.slice(0, 4) === today.slice(0, 4)
+  }
+  const returnedIds = new Set((returns || []).map((r) => r.saleId))
+  const activeSales = sales.filter((s) => s.status !== 'Returned' && !returnedIds.has(s.id))
+  const filteredSales = activeSales.filter((s) => inRange(s.date))
   const rangeIncome = filteredSales.reduce((s, x) => s + x.total, 0)
+  const rangeCogs = filteredSales.reduce((sum, sale) => sum + saleCost(sale, medicines), 0)
+  const rangeExpenses = expenses.filter((e) => inRange(e.date)).reduce((s, x) => s + x.amount, 0)
+  const rangeClinic = appointments.filter((a) => a.paymentStatus === 'Paid' && inRange(a.date)).reduce((s, x) => s + x.price, 0)
+  const rangeNet = rangeIncome + rangeClinic - rangeCogs - rangeExpenses
   return (
     <div>
       <PageHeader eyebrow="Finance" title="Financial Reports" actions={<Select className="w-40" value={range} onChange={(e) => setRange(e.target.value)}><option>Daily</option><option>Weekly</option><option>Monthly</option><option>Yearly</option></Select>} />
       <div className="grid gap-4 md:grid-cols-4">
         <StatCard label={`${range} pharmacy income`} value={formatCurrency(rangeIncome)} />
-        <StatCard label="Clinic paid" value={formatCurrency(appointments.filter((a) => a.paymentStatus === 'Paid').reduce((s, x) => s + x.price, 0))} />
-        <StatCard label="Expenses" value={formatCurrency(expenseTotal)} />
-        <StatCard label="Net" value={formatCurrency(income - expenseTotal)} />
+        <StatCard label="Clinic paid" value={formatCurrency(rangeClinic)} />
+        <StatCard label="Expenses" value={formatCurrency(rangeExpenses)} />
+        <StatCard label="Net" value={formatCurrency(rangeNet)} />
       </div>
       <Card className="mt-4 h-72 p-4">
         <ResponsiveContainer>
-          <BarChart data={[{ name: 'Pharmacy', value: sales.reduce((s, x) => s + x.total, 0) }, { name: 'Clinic', value: appointments.reduce((s, x) => s + x.price, 0) }, { name: 'Expenses', value: expenseTotal }]}>
+          <BarChart data={[{ name: 'Pharmacy', value: rangeIncome }, { name: 'Clinic', value: rangeClinic }, { name: 'COGS', value: rangeCogs }, { name: 'Expenses', value: rangeExpenses }]}>
             <CartesianGrid stroke="#e4eee8" /><XAxis dataKey="name" /><YAxis /><Tooltip /><Bar dataKey="value" fill="#087F5B" />
           </BarChart>
         </ResponsiveContainer>
       </Card>
       <Card className="mt-4 p-4">
         <h2 className="mb-2 font-semibold">Daily closing snapshot</h2>
-        <p className="text-sm">Today sales {formatCurrency(sales.filter((s) => s.date === today).reduce((s, x) => s + x.total, 0))}. Figures are demo-only.</p>
+        <p className="text-sm">Today sales {formatCurrency(activeSales.filter((s) => s.date === today).reduce((s, x) => s + x.total, 0))}. Profit uses selling price minus purchase cost, then expenses.</p>
       </Card>
     </div>
   )
@@ -291,7 +307,7 @@ export function AnalyticsPage() {
   const practitioners = useAppStore((s) => s.practitioners)
   const treatments = useAppStore((s) => s.treatments)
   const [from, setFrom] = useState('')
-  const salesRows = sales.filter((s) => !from || s.date >= from)
+  const salesRows = sales.filter((s) => s.status !== 'Returned' && (!from || s.date >= from))
   const practitionerData = practitioners.map((p) => ({ name: p.name.split(' ').slice(-1)[0], value: appointments.filter((a) => a.practitionerId === p.id).length }))
   const treatmentData = treatments.map((t) => ({ name: t.name.split(' ')[0], value: appointments.filter((a) => a.treatmentId === t.id).reduce((s, a) => s + a.price, 0) }))
   return (
@@ -332,29 +348,41 @@ export function ReportsPage() {
   const [tab, setTab] = useState('Sales')
   const [query, setQuery] = useState('')
   const tabs = ['Sales', 'Purchases', 'Inventory', 'Expiry', 'Patients', 'Appointments', 'Expenses', 'WhatsApp', 'Automation']
+  const q = query.toLowerCase()
+  const exportRows = {
+    Sales: sales.map(({ items: _items, ...r }) => r),
+    Purchases: purchases.map(({ items: _items, ...r }) => r),
+    Inventory: medicines.map((m) => ({ name: m.name, sku: m.sku, quantity: m.quantity, expiryDate: m.expiryDate, status: stockStatus(m) })),
+    Expiry: medicines.filter((m) => expiryStatus(m) !== 'Valid').map((m) => ({ name: m.name, expiryDate: m.expiryDate, status: expiryStatus(m), quantity: m.quantity })),
+    Patients: patients.map((p) => ({ id: p.id, fullName: p.fullName, phone: p.phone, status: p.status })),
+    Appointments: appointments.map((a) => ({ id: a.id, date: a.date, status: a.status, paymentStatus: a.paymentStatus })),
+    Expenses: expenses.map((e) => ({ title: e.title, category: e.category, amount: e.amount, date: e.date })),
+    WhatsApp: whatsapp.map((m) => ({ template: m.template, status: m.status, createdAt: m.createdAt })),
+    Automation: rules.map((r) => ({ name: r.name, status: r.status, trigger: r.trigger })),
+  }
   return (
     <div>
-      <PageHeader eyebrow="Management" title="Reports" actions={<><Button variant="outline" onClick={() => downloadCSV('report-sales.csv', sales.map(({ items: _items, ...r }) => r))}>Export CSV</Button><Button variant="outline" onClick={() => window.print()}>Print</Button></>} />
+      <PageHeader eyebrow="Management" title="Reports" actions={<><Button variant="outline" onClick={() => downloadCSV(`report-${tab.toLowerCase()}.csv`, exportRows[tab] || [])}>Export CSV</Button><Button variant="outline" onClick={() => window.print()}>Print</Button></>} />
       <div className="mb-4 flex flex-wrap gap-2">{tabs.map((t) => <Button key={t} size="sm" variant={tab === t ? 'default' : 'outline'} onClick={() => setTab(t)}>{t}</Button>)}</div>
       <Input className="mb-4 max-w-md" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search current report" />
       <div className="mb-4 grid gap-4 md:grid-cols-3">
         <StatCard label="Sales" value={sales.length} />
         <StatCard label="Purchases" value={purchases.length} />
-        <StatCard label="Inventory items" value={medicines.length} />
+        <StatCard label="Inventory items" value={medicines.filter((m) => !m.archived).length} />
         <StatCard label="Patients" value={patients.length} />
         <StatCard label="Appointments" value={appointments.length} />
         <StatCard label="WhatsApp demo messages" value={whatsapp.length} />
       </div>
       <Card className="p-4 text-sm">
-        {tab === 'Sales' && sales.filter((s) => s.invoiceNo.toLowerCase().includes(query.toLowerCase())).map((s) => <p key={s.id} className="py-1">{s.invoiceNo} · {formatCurrency(s.total)}</p>)}
-        {tab === 'Purchases' && purchases.filter((p) => p.poNumber.toLowerCase().includes(query.toLowerCase())).map((p) => <p key={p.id} className="py-1">{p.poNumber} · {formatCurrency(p.total)}</p>)}
-        {tab === 'Inventory' && medicines.filter((m) => m.name.toLowerCase().includes(query.toLowerCase())).map((m) => <p key={m.id} className="py-1">{m.name} · {m.quantity}</p>)}
-        {tab === 'Expiry' && medicines.filter((m) => expiryStatus(m) !== 'Valid').map((m) => <p key={m.id} className="py-1">{m.name} · {expiryStatus(m)}</p>)}
-        {tab === 'Patients' && patients.filter((p) => p.fullName.toLowerCase().includes(query.toLowerCase())).map((p) => <p key={p.id} className="py-1">{p.fullName}</p>)}
-        {tab === 'Appointments' && appointments.map((a) => <p key={a.id} className="py-1">{a.id} · {a.status}</p>)}
-        {tab === 'Expenses' && expenses.map((e) => <p key={e.id} className="py-1">{e.title} · {formatCurrency(e.amount)}</p>)}
-        {tab === 'WhatsApp' && whatsapp.map((m) => <p key={m.id} className="py-1">{m.template} · {m.status}</p>)}
-        {tab === 'Automation' && rules.map((r) => <p key={r.id} className="py-1">{r.name} · {r.status}</p>)}
+        {tab === 'Sales' && sales.filter((s) => `${s.invoiceNo} ${s.status}`.toLowerCase().includes(q)).map((s) => <p key={s.id} className="py-1">{s.invoiceNo} · {s.status} · {formatCurrency(s.total)}</p>)}
+        {tab === 'Purchases' && purchases.filter((p) => `${p.poNumber} ${p.status}`.toLowerCase().includes(q)).map((p) => <p key={p.id} className="py-1">{p.poNumber} · {p.status} · {formatCurrency(p.total)}</p>)}
+        {tab === 'Inventory' && medicines.filter((m) => !m.archived && `${m.name} ${m.sku}`.toLowerCase().includes(q)).map((m) => <p key={m.id} className="py-1">{m.name} · {m.quantity}</p>)}
+        {tab === 'Expiry' && medicines.filter((m) => expiryStatus(m) !== 'Valid' && m.name.toLowerCase().includes(q)).map((m) => <p key={m.id} className="py-1">{m.name} · {expiryStatus(m)}</p>)}
+        {tab === 'Patients' && patients.filter((p) => p.fullName.toLowerCase().includes(q)).map((p) => <p key={p.id} className="py-1">{p.fullName}</p>)}
+        {tab === 'Appointments' && appointments.filter((a) => `${a.id} ${a.status} ${a.date}`.toLowerCase().includes(q)).map((a) => <p key={a.id} className="py-1">{a.id} · {a.status}</p>)}
+        {tab === 'Expenses' && expenses.filter((e) => `${e.title} ${e.category}`.toLowerCase().includes(q)).map((e) => <p key={e.id} className="py-1">{e.title} · {formatCurrency(e.amount)}</p>)}
+        {tab === 'WhatsApp' && whatsapp.filter((m) => `${m.template} ${m.status}`.toLowerCase().includes(q)).map((m) => <p key={m.id} className="py-1">{m.template} · {m.status}</p>)}
+        {tab === 'Automation' && rules.filter((r) => `${r.name} ${r.status}`.toLowerCase().includes(q)).map((r) => <p key={r.id} className="py-1">{r.name} · {r.status}</p>)}
       </Card>
     </div>
   )
