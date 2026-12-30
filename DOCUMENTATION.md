@@ -2,16 +2,24 @@
 
 Yeh document is project ki poori guidance hai: project kya hai, kaise chalta hai, kaise start karein, har page kya karta hai, data kahan save hota hai, aur demo workflows kaise test karein.
 
+<<<<<<< HEAD
 Public website `website/` mein hai (`http://localhost:5173`). Staff dashboard `admin/` mein hai (`http://localhost:5174`). Dono frontend-only apps alag ports par chalti hain, is liye browser storage bhi alag rehta hai.
 
+=======
+>>>>>>> b37a489fb99af720043d8cdb5ff73ee142f2bdbe
 ---
 
 ## 1. Project kya hai?
 
 **Aether Clinic & Pharmacy** ek **frontend-only** demo hai. Is mein do surfaces hain:
 
+<<<<<<< HEAD
 1. **Public website** — patients/customers ke liye (`website/`, `http://localhost:5173`)
 2. **Staff dashboard** — pharmacy + aesthetic clinic operations ke liye (`admin/`, `http://localhost:5174/app`)
+=======
+1. **Public website** — patients/customers ke liye (`/`)
+2. **Staff dashboard** — pharmacy + aesthetic clinic operations ke liye (`/app`)
+>>>>>>> b37a489fb99af720043d8cdb5ff73ee142f2bdbe
 
 Yeh real hospital/pharmacy software nahi hai. Is mein:
 
@@ -78,6 +86,7 @@ Computer par Node.js hona chahiye.
 
 ```bash
 cd C:\Users\Apple\Desktop\pharmacy
+<<<<<<< HEAD
 npm run install:all
 ```
 
@@ -86,25 +95,46 @@ Do alag terminals mein:
 ```bash
 npm run website
 npm run admin
+=======
+npm install
+npm run dev
+>>>>>>> b37a489fb99af720043d8cdb5ff73ee142f2bdbe
 ```
 
 Phir browser mein kholen:
 
 - Public website: [http://localhost:5173/](http://localhost:5173/)
+<<<<<<< HEAD
 - Staff login: [http://localhost:5174/login](http://localhost:5174/login)
 - Staff dashboard: [http://localhost:5174/app](http://localhost:5174/app) (login required)
 
 Website par Login / Staff demo staff login (`http://localhost:5174/login`) kholta hai. Admin header ka Website button public site kholta hai.
+=======
+- Staff login: [http://localhost:5173/login](http://localhost:5173/login)
+- Staff dashboard: [http://localhost:5173/app](http://localhost:5173/app) (login required)
+
+Agar 5173 busy ho to Vite next port use karega, jaise `5174`. Terminal mein jo Local URL aaye, wahi kholen.
+>>>>>>> b37a489fb99af720043d8cdb5ff73ee142f2bdbe
 
 Useful commands:
 
 ```bash
+<<<<<<< HEAD
 npm run install:all   # dono apps ki dependencies
 npm run website       # public website
 npm run admin         # staff dashboard
 ```
 
 Har app ke andar `npm run build`, `npm run preview` aur `npm run lint` bhi chal sakte hain. Build files us app ke `dist/` folder mein jati hain.
+=======
+npm run dev      # local demo chalana
+npm run build    # production build banana
+npm run preview  # build ko locally dekhna
+npm run lint     # code lint check
+```
+
+Build files `dist/` folder mein jati hain.
+>>>>>>> b37a489fb99af720043d8cdb5ff73ee142f2bdbe
 
 ---
 
@@ -112,6 +142,7 @@ Har app ke andar `npm run build`, `npm run preview` aur `npm run lint` bhi chal 
 
 ```text
 pharmacy/
+<<<<<<< HEAD
 ├─ website/                   # public site, port 5173
 │  ├─ src/pages/public/       # customer-facing pages
 │  └─ package.json
@@ -122,6 +153,34 @@ pharmacy/
 ├─ package.json               # website, admin, install:all
 ├─ README.md
 └─ DOCUMENTATION.md
+=======
+├─ index.html                 # App ka HTML shell, fonts, title
+├─ package.json               # scripts aur libraries
+├─ vite.config.js             # Vite + Tailwind + @ alias
+├─ README.md                  # short start guide
+├─ DOCUMENTATION.md           # yeh complete guide
+├─ public/                    # static files
+└─ src/
+   ├─ main.jsx                # React start, BrowserRouter
+   ├─ App.jsx                 # saari routes
+   ├─ index.css               # Tailwind + colors/fonts
+   ├─ data/seed.js            # original demo data
+   ├─ store/useAppStore.js    # saari actions + localStorage
+   ├─ lib/nav.js              # staff sidebar menu
+   ├─ lib/utils.js            # currency, dates, CSV, stock/expiry helpers
+   ├─ components/
+   │  ├─ layout/AdminLayout.jsx
+   │  ├─ shared/              # PageHeader, StatCard, EmptyState, ConfirmDialog
+   │  └─ ui/                  # Button, Input, Card, Dialog
+   └─ pages/
+      ├─ public/PublicPages.jsx
+      └─ admin/
+         ├─ DashboardPage.jsx
+         ├─ MedicinesPage.jsx
+         ├─ POSPage.jsx
+         ├─ ModulePages.jsx   # pharmacy + clinic modules
+         └─ OpsPages.jsx      # automation, finance, staff, settings
+>>>>>>> b37a489fb99af720043d8cdb5ff73ee142f2bdbe
 ```
 
 ---
@@ -214,7 +273,11 @@ Toast messages bhi store se aate hain. Success green, error red.
 
 ## 9. Public website guide
 
+<<<<<<< HEAD
 Public pages `website/src/pages/public/PublicPages.jsx` mein hain. Website `/login` staff login ko admin app par bhej deta hai.
+=======
+Public pages `src/pages/public/PublicPages.jsx` mein hain.
+>>>>>>> b37a489fb99af720043d8cdb5ff73ee142f2bdbe
 
 | URL | Page | Guidance |
 |---|---|---|
@@ -227,7 +290,11 @@ Public pages `website/src/pages/public/PublicPages.jsx` mein hain. Website `/log
 | `/microneedling` | Microneedling | Prep/aftercare + book CTA |
 | `/booking` | Appointment booking | 8-step flow |
 | `/contact` | Contact | Demo enquiry form |
+<<<<<<< HEAD
 | `/login` | Staff login redirect | Opens `http://localhost:5174/login` |
+=======
+| `/login` | Staff login | Email + password required |
+>>>>>>> b37a489fb99af720043d8cdb5ff73ee142f2bdbe
 | `/patient-login` | Patient login | Demo patient login |
 | `/register` | Patient registration | Naya demo patient |
 | `/patient` | Patient dashboard | Appointments, orders, prescriptions |
@@ -564,8 +631,13 @@ Yeh clearly demo hai:
 
 | Problem | Solution |
 |---|---|
+<<<<<<< HEAD
 | App nahi chal raha | `npm run install:all` dubara karein, Node version check karein |
 | Port busy | Website 5173 aur admin 5174 strict ports hain; pehle purana process band karein |
+=======
+| `npm run dev` nahi chal raha | `npm install` dubara karein, Node version check karein |
+| Port busy | Terminal wali new Local URL kholen |
+>>>>>>> b37a489fb99af720043d8cdb5ff73ee142f2bdbe
 | Purana data dikh raha hai | Reset demo, ya localStorage key delete karein |
 | Page blank | browser refresh; console error check karein |
 | Patient login fail | `ayesha.rahman@mail.demo` use karein |
@@ -576,9 +648,15 @@ Yeh clearly demo hai:
 
 ## 18. Developer guidance — naya page kaise add karein
 
+<<<<<<< HEAD
 1. Page component banayein (`website/src` ya `admin/src`)
 2. Us app ke `src/App.jsx` mein route add karein
 3. Agar staff page hai to `admin/src/lib/nav.js` mein sidebar item add karein
+=======
+1. Page component banayein
+2. `src/App.jsx` mein route add karein
+3. Agar staff page hai to `src/lib/nav.js` mein sidebar item add karein
+>>>>>>> b37a489fb99af720043d8cdb5ff73ee142f2bdbe
 4. Data chahiye to `useAppStore` se read/write karein
 5. Hardcoded dashboard numbers mat likhein; store se calculate karein
 
@@ -588,12 +666,21 @@ Naya demo field add karte waqt `seed.js` update karein. Agar purana localStorage
 
 ## 19. Quick start checklist
 
+<<<<<<< HEAD
 1. `npm run install:all`
 2. `npm run website` aur `npm run admin`
 3. `http://localhost:5173/` public site dekhein
 4. `/booking` se appointment banayein
 5. `/patient-login` se `ayesha.rahman@mail.demo` login karein
 6. `http://localhost:5174/login` se `admin@pharmacy.com` / `Admin@12345` login karke staff dashboard kholen
+=======
+1. `npm install`
+2. `npm run dev`
+3. `/` public site dekhein
+4. `/booking` se appointment banayein
+5. `/patient-login` se `ayesha.rahman@mail.demo` login karein
+6. `/login` se `admin@pharmacy.com` / `Admin@12345` login karke staff dashboard kholen
+>>>>>>> b37a489fb99af720043d8cdb5ff73ee142f2bdbe
 7. POS checkout karke stock change dekhein
 8. WhatsApp **Send test** aur Automation **Run test** chalayein
 9. Refresh karke localStorage persistence check karein
