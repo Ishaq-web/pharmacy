@@ -137,11 +137,7 @@ export default function AdminLayout() {
                   {unread}
                 </Button>
                 <Button variant="secondary" onClick={resetDemo}>Reset demo</Button>
-<<<<<<< HEAD:admin/src/components/layout/AdminLayout.jsx
                 <Button variant="outline" onClick={() => { window.location.href = WEBSITE_ORIGIN }}>Website</Button>
-=======
-                <Button variant="outline" onClick={() => navigate('/')}>Website</Button>
->>>>>>> b37a489fb99af720043d8cdb5ff73ee142f2bdbe:src/components/layout/AdminLayout.jsx
                 <Button variant="outline" onClick={handleLogout}>Logout</Button>
               </div>
             </div>

@@ -39,24 +39,6 @@ import {
   StaffPage,
   WhatsAppPage,
 } from '@/pages/admin/OpsPages'
-<<<<<<< HEAD:admin/src/App.jsx
-=======
-import {
-  AboutPage,
-  BookingPage,
-  CategoriesPublicPage,
-  ContactPage,
-  HomePage,
-  LoginPage,
-  MicroneedlingPage,
-  PatientDashboardPage,
-  PatientLoginPage,
-  ProductDetailsPage,
-  RegisterPage,
-  ServicesPage,
-  StorePage,
-} from '@/pages/public/PublicPages'
->>>>>>> b37a489fb99af720043d8cdb5ff73ee142f2bdbe:src/App.jsx
 
 export default function App() {
   const hydrated = useAppStore((s) => s.hydrated)
@@ -75,24 +57,8 @@ export default function App() {
 
   return (
     <Routes>
-<<<<<<< HEAD:admin/src/App.jsx
       <Route path="/" element={<Navigate to="/app" replace />} />
       <Route path="/login" element={<GuestRoute><LoginPage /></GuestRoute>} />
-=======
-      <Route path="/" element={<HomePage />} />
-      <Route path="/about" element={<AboutPage />} />
-      <Route path="/store" element={<StorePage />} />
-      <Route path="/store/:id" element={<ProductDetailsPage />} />
-      <Route path="/categories" element={<CategoriesPublicPage />} />
-      <Route path="/services" element={<ServicesPage />} />
-      <Route path="/microneedling" element={<MicroneedlingPage />} />
-      <Route path="/booking" element={<BookingPage />} />
-      <Route path="/contact" element={<ContactPage />} />
-      <Route path="/login" element={<GuestRoute><LoginPage /></GuestRoute>} />
-      <Route path="/patient-login" element={<PatientLoginPage />} />
-      <Route path="/register" element={<RegisterPage />} />
-      <Route path="/patient" element={<PatientDashboardPage />} />
->>>>>>> b37a489fb99af720043d8cdb5ff73ee142f2bdbe:src/App.jsx
       <Route
         path="/app"
         element={
